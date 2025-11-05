@@ -1,37 +1,63 @@
-/**
- * Archivo: server/whatsapp/index.js
- *
- * Descripción:
- *   Inicializador del módulo WhatsApp con Baileys
- *   Exporta funciones y rutas necesarias
- */
 
-const {
-  initializeWhatsApp,
-  getSocket,
-  isConnected,
-  closeConnection,
-} = require("./connection");
-const whatsappRoutes = require("./routes");
+import { Boom } from '@hapi/boom';
+import makeWASocket, { DisconnectReason, useMultiFileAuthState } from '@whiskeysockets/baileys';
+import dotenv from 'dotenv';
+import pino from 'pino';
+import { handleMessage } from './services.js';
 
-/**
- * Inicializar WhatsApp cuando el servidor inicia
- */
-async function startWhatsApp() {
-  try {
-    console.log("[INFO] Iniciando conexión a WhatsApp...");
-    await initializeWhatsApp();
-    console.log("[OK] Módulo WhatsApp inicializado");
-  } catch (error) {
-    console.error("[ERROR] Error al inicializar WhatsApp:", error);
-    // No detener el servidor si WhatsApp falla, permitir reconexión manual
+dotenv.config();
+
+const logger = pino({ level: process.env.LOG_LEVEL || 'silent' });
+
+let socket;
+let connectionStatus = 'offline';
+
+export async function connectToWhatsApp() {
+  if (socket) {
+    return socket;
   }
+
+  const { state, saveCreds } = await useMultiFileAuthState('auth_info_baileys');
+
+  socket = makeWASocket({
+    auth: state,
+    logger,
+    printQRInTerminal: true,
+  });
+
+  socket.ev.on('connection.update', (update) => {
+    const { connection, lastDisconnect } = update;
+    if (connection === 'close') {
+      const shouldReconnect = (lastDisconnect.error instanceof Boom) &&
+        lastDisconnect.error.output.statusCode !== DisconnectReason.loggedOut;
+      connectionStatus = `offline: ${lastDisconnect.error.message}`;
+      if (shouldReconnect) {
+        connectToWhatsApp();
+      }
+    } else if (connection === 'open') {
+      connectionStatus = 'online';
+    }
+  });
+
+  socket.ev.on('messages.upsert', async (m) => {
+    const msg = m.messages[0];
+    if (msg.key.remoteJid.endsWith('@s.whatsapp.net')) {
+      await handleMessage(socket, msg);
+    }
+  });
+
+  socket.ev.on('creds.update', saveCreds);
+
+  return socket;
 }
 
-module.exports = {
-  startWhatsApp,
-  getSocket,
-  isConnected,
-  closeConnection,
-  whatsappRoutes,
-};
+export function getSocket() {
+  if (!socket) {
+    throw new Error('WhatsApp socket not initialized');
+  }
+  return socket;
+}
+
+export function getConnectionStatus() {
+  return connectionStatus;
+}

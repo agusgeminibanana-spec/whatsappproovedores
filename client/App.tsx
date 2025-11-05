@@ -1,3 +1,4 @@
+
 import "./global.css";
 
 import { Toaster } from "@/components/ui/toaster";
@@ -14,6 +15,7 @@ import ChatDetail from "./pages/ChatDetail";
 import CRMDashboard from "./pages/CRMDashboard";
 import CustomerProfile from "./pages/CustomerProfile";
 import NotFound from "./pages/NotFound";
+import WhatsAppPage from "./pages/WhatsApp.tsx";
 
 const queryClient = new QueryClient();
 
@@ -54,6 +56,14 @@ const App = () => {
           <Routes>
             <Route path="/" element={<Login />} />
             <Route
+              path="/whatsapp"
+              element={
+                <QRRoute>
+                  <WhatsAppPage />
+                </QRRoute>
+              }
+            />
+            <Route
               path="/qr"
               element={
                 <QRRoute>
@@ -93,7 +103,6 @@ const App = () => {
                 </ProtectedRoute>
               }
             />
-            {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>

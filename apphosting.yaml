@@ -1,0 +1,3 @@
+env:
+  - variable: FIREBASE_WEBAPP_CONFIG
+    value: '{"apiKey":"AIzaSyAOtmx7xdDlbZvs61yocofl8rgYPlJi1EM","appId":"1:307640649335:web:63e8374500cd4d2f48e872","authDomain":"jarcomix.firebaseapp.com","projectId":"jarcomix","storageBucket":"jarcomix.firebasestorage.app","messagingSenderId":"307640649335"}'

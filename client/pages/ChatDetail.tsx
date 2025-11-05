@@ -9,6 +9,9 @@ import {
   Paperclip,
   Smile,
 } from "lucide-react";
+import { firestore } from "@/firebase";
+import { collection, query, onSnapshot, orderBy, doc, getDoc } from "firebase/firestore";
+import { getMessageContent } from "@shared/utils";
 
 interface Message {
   id: string;
@@ -31,73 +34,52 @@ export default function ChatDetail() {
   const navigate = useNavigate();
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const [messageInput, setMessageInput] = useState("");
+  const [contact, setContact] = useState<ChatContact | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
 
-  const [contact] = useState<ChatContact>({
-    id: id || "1",
-    name: "Sarah Johnson",
-    avatar: "SJ",
-    online: true,
-    lastSeen: "Active now",
-  });
+  useEffect(() => {
+    if (!id) return;
 
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: "1",
-      text: "Hey! How are you doing?",
-      sender: "contact",
-      timestamp: "10:30 AM",
-      status: "read",
-    },
-    {
-      id: "2",
-      text: "I'm doing great! Just finished that project we discussed",
-      sender: "user",
-      timestamp: "10:32 AM",
-      status: "read",
-    },
-    {
-      id: "3",
-      text: "That's awesome! I'd love to see what you've done",
-      sender: "contact",
-      timestamp: "10:33 AM",
-      status: "read",
-    },
-    {
-      id: "4",
-      text: "I'll send you the files later today",
-      sender: "user",
-      timestamp: "10:34 AM",
-      status: "delivered",
-    },
-    {
-      id: "5",
-      text: "Perfect! 😊",
-      sender: "contact",
-      timestamp: "10:35 AM",
-      status: "read",
-    },
-    {
-      id: "6",
-      text: "By the way, are we still on for tomorrow?",
-      sender: "contact",
-      timestamp: "10:36 AM",
-      status: "read",
-    },
-    {
-      id: "7",
-      text: "Yes, definitely! Looking forward to it",
-      sender: "user",
-      timestamp: "10:37 AM",
-      status: "read",
-    },
-    {
-      id: "8",
-      text: "Sounds great! See you tomorrow",
-      sender: "contact",
-      timestamp: "2:45 PM",
-      status: "read",
-    },
-  ]);
+    const fetchContact = async () => {
+      const chatDocRef = doc(firestore, "chats", id);
+      const chatDocSnap = await getDoc(chatDocRef);
+      if (chatDocSnap.exists()) {
+        const chatData = chatDocSnap.data();
+        setContact({
+          id: id,
+          name: chatData.name || id.split('@')[0],
+          avatar: chatData.name ? chatData.name.charAt(0).toUpperCase() : 'U',
+          online: false, 
+        });
+      }
+    };
+    fetchContact();
+
+    const messagesQuery = query(
+      collection(firestore, "messages", id, "msgs"),
+      orderBy("messageTimestamp", "asc")
+    );
+
+    const unsubscribe = onSnapshot(messagesQuery, (snapshot) => {
+      const newMessages: Message[] = snapshot.docs.map((doc) => {
+        const data = doc.data();
+        return {
+          id: doc.id,
+          text: getMessageContent(data.message),
+          sender: data.key.fromMe ? "user" : "contact",
+          timestamp: new Date(data.messageTimestamp * 1000).toLocaleTimeString("en-US", {
+            hour: "numeric",
+            minute: "2-digit",
+            hour12: true,
+          }),
+          status: "read", // This should be updated based on message status
+        };
+      });
+      setMessages(newMessages);
+    });
+
+    return () => unsubscribe();
+  }, [id]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -107,53 +89,27 @@ export default function ChatDetail() {
     scrollToBottom();
   }, [messages]);
 
-  const handleSendMessage = (e: React.FormEvent) => {
+  const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!messageInput.trim()) return;
+    if (!messageInput.trim() || !id) return;
 
-    const newMessage: Message = {
-      id: String(messages.length + 1),
-      text: messageInput,
-      sender: "user",
-      timestamp: new Date().toLocaleTimeString("en-US", {
-        hour: "numeric",
-        minute: "2-digit",
-        hour12: true,
-      }),
-      status: "sent",
-    };
+    const number = id.split('@')[0];
 
-    setMessages([...messages, newMessage]);
-    setMessageInput("");
-
-    // Simulate a response after 1 second
-    setTimeout(() => {
-      const responses = [
-        "That sounds good!",
-        "I agree! 👍",
-        "Let's do it!",
-        "Sounds perfect!",
-        "I'll let you know!",
-      ];
-      const randomResponse =
-        responses[Math.floor(Math.random() * responses.length)];
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: String(prev.length + 1),
-          text: randomResponse,
-          sender: "contact",
-          timestamp: new Date().toLocaleTimeString("en-US", {
-            hour: "numeric",
-            minute: "2-digit",
-            hour12: true,
-          }),
-          status: "delivered",
-        },
-      ]);
-    }, 1000);
+    try {
+      await fetch('/api/whatsapp/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ number, message: messageInput }),
+      });
+      setMessageInput("");
+    } catch (error) {
+      console.error("Failed to send message", error);
+    }
   };
+  
+  if (!contact) {
+    return <div>Loading...</div>;
+  }
 
   return (
     <div className="flex h-full w-full flex-col bg-gradient-to-b from-background to-secondary/30">
